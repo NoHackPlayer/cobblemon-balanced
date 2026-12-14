@@ -76,6 +76,11 @@ public class CobblemonBalancedMod implements ModInitializer {
     public void onInitialize() {
         initCobblemonReflection();
 
+        ServerLifecycleEvents.SERVER_STARTING.register(server -> {
+            tuneSpawnConfig();
+            registerRealEconomyPrices();
+        });
+
         ServerLifecycleEvents.SERVER_STARTED.register(server -> {
             tuneSpawnConfig();
             registerRealEconomyPrices();
@@ -138,7 +143,7 @@ public class CobblemonBalancedMod implements ModInitializer {
         } catch (Throwable ignored) {}
     }
 
-    private static void registerRealEconomyPrices() {
+    public static void registerRealEconomyPrices() {
         if (!FabricLoader.getInstance().isModLoaded("cobblemon")
                 || !FabricLoader.getInstance().isModLoaded("randomoredrop")) {
             return;
@@ -157,60 +162,121 @@ public class CobblemonBalancedMod implements ModInitializer {
         } catch (Throwable ignored) {}
     }
 
-    private static long withCraftFee(long baseCents) {
-        return Math.round(baseCents * 1.01);
-    }
-
+    /**
+     * Explicit base prices for non-craftable / raw / wild-drop / rare-loot Cobblemon items.
+     * Craftable items (Poké Balls, Healing Machine, PC, Pasture, Fossil Analyzer, Restoration Tank,
+     * Pokedex, Poké Rods, Wood Planks/Doors, Relic Coin Pouch/Sack, Potions, etc.) return 0L so
+     * real-economy's ModEconomy.recalculateFromRecipes() derives their exact recipe cost (+1% fee)
+     * with zero craft-to-sell exploits.
+     */
     private static long computeCobblemonPriceCents(String path) {
-        // Master / Special Balls
-        if (path.equals("master_ball")) return withCraftFee(1306000L);
+        // Uncraftable / Special Poké Balls
+        if (path.equals("master_ball")) return 1306000L;
+        if (path.equals("ancient_origin_ball")) return 250000L;
         if (path.equals("cherish_ball") || path.equals("beast_ball") || path.equals("park_ball")) return 80000L;
-        // Tier 3 Balls (Titanium ingot / 4 balls ≈ 121.2 Coins + apricorns)
-        if (path.contains("ultra_ball") || path.equals("dusk_ball") || path.equals("quick_ball")
-                || path.equals("timer_ball") || path.equals("repeat_ball") || path.equals("luxury_ball")
-                || path.equals("dream_ball") || path.equals("ancient_gigaton_ball") || path.equals("ancient_jet_ball")) {
-            return withCraftFee(12500L);
-        }
-        // Tier 2 Balls (Silver ingot / 4 balls ≈ 6.1 Coins + apricorns)
-        if (path.contains("great_ball") || path.equals("net_ball") || path.equals("dive_ball")
-                || path.equals("nest_ball") || path.equals("heal_ball") || path.equals("fast_ball")
-                || path.equals("friend_ball") || path.equals("heavy_ball") || path.equals("level_ball")
-                || path.equals("love_ball") || path.equals("lure_ball") || path.equals("moon_ball")
-                || path.equals("sport_ball") || path.equals("safari_ball")) {
-            return withCraftFee(700L);
-        }
-        // Tier 1 Balls (Copper/Tin)
-        if (path.endsWith("_ball")) return withCraftFee(180L);
 
         // Rare training & competitive items
         if (path.equals("ability_patch")) return 250000L;
         if (path.equals("ability_capsule")) return 80000L;
+        if (path.equals("pp_max")) return 50000L;
+        if (path.equals("pp_up")) return 18000L;
         if (path.equals("rare_candy")) return 35000L;
         if (path.equals("exp_candy_xl")) return 25000L;
         if (path.equals("exp_candy_l")) return 12000L;
         if (path.equals("exp_candy_m")) return 4500L;
         if (path.equals("exp_candy_s")) return 1500L;
         if (path.equals("exp_candy_xs")) return 400L;
+
+        // Mints & Mint ingredients
         if (path.endsWith("_mint")) return 30000L;
+        if (path.endsWith("_mint_leaf")) return 4500L;
+        if (path.endsWith("_mint_seeds")) return 6000L;
+
+        // Vitamins, Feathers, Mochi
+        if (path.equals("hp_up") || path.equals("protein") || path.equals("iron")
+                || path.equals("calcium") || path.equals("zinc") || path.equals("carbos")) {
+            return 12000L;
+        }
+        if (path.endsWith("_feather") && !path.equals("fairy_feather")) return 2500L;
+        if (path.endsWith("_mochi")) return 8000L;
+
+        // High-tier competitive held items
         if (path.equals("lucky_egg") || path.equals("exp_share") || path.equals("destiny_knot")
                 || path.equals("everstone") || path.equals("leftovers") || path.equals("choice_band")
                 || path.equals("choice_scarf") || path.equals("choice_specs") || path.equals("life_orb")
-                || path.equals("focus_sash") || path.equals("assault_vest") || path.equals("rocky_helmet")) {
+                || path.equals("focus_sash") || path.equals("assault_vest") || path.equals("rocky_helmet")
+                || path.equals("heavy_duty_boots") || path.equals("eviolite") || path.equals("weakness_policy")
+                || path.equals("loaded_dice") || path.equals("booster_energy") || path.equals("covert_cloak")
+                || path.equals("clear_amulet") || path.equals("ability_shield") || path.equals("safety_goggles")
+                || path.equals("expert_belt") || path.equals("muscle_band") || path.equals("wise_glasses")
+                || path.equals("shell_bell") || path.equals("soothe_bell") || path.equals("amulet_coin")
+                || path.equals("black_sludge") || path.equals("flame_orb") || path.equals("toxic_orb")
+                || path.equals("light_ball") || path.equals("thick_club") || path.equals("focus_band")) {
             return 45000L;
         }
-        // Evolution stones, ores, fossils, facilities
+
+        // Evolution held / use items
+        if (path.equals("kings_rock") || path.equals("metal_coat") || path.equals("dragon_scale")
+                || path.equals("upgrade") || path.equals("dubious_disc") || path.equals("electirizer")
+                || path.equals("magmarizer") || path.equals("protector") || path.equals("reaper_cloth")
+                || path.equals("razor_claw") || path.equals("razor_fang") || path.equals("prism_scale")
+                || path.equals("deep_sea_tooth") || path.equals("deep_sea_scale") || path.equals("sachet")
+                || path.equals("whipped_dream") || path.equals("auspicious_armor") || path.equals("malicious_armor")
+                || path.equals("black_augurite") || path.equals("peat_block") || path.equals("linking_cord")
+                || path.equals("chipped_pot") || path.equals("cracked_pot") || path.equals("galarica_cuff")
+                || path.equals("galarica_wreath") || path.equals("masterpiece_teacup")
+                || path.equals("unremarkable_teacup") || path.equals("metal_alloy") || path.endsWith("_sweet")) {
+            return 22000L;
+        }
+
+        // Type-boosting held items
+        if (path.equals("charcoal_stick") || path.equals("mystic_water") || path.equals("magnet")
+                || path.equals("miracle_seed") || path.equals("never_melt_ice") || path.equals("black_belt")
+                || path.equals("poison_barb") || path.equals("soft_sand") || path.equals("sharp_beak")
+                || path.equals("twisted_spoon") || path.equals("silver_powder") || path.equals("hard_stone")
+                || path.equals("spell_tag") || path.equals("dragon_fang") || path.equals("black_glasses")
+                || path.equals("fairy_feather") || path.equals("silk_scarf")) {
+            return 12000L;
+        }
+
+        // Evolution stone ores & raw evolution stones
         if (path.endsWith("_stone_ore")) return 12000L;
-        if (path.endsWith("_stone") && !path.contains("cobble") && !path.contains("smooth")) return 15000L;
-        if (path.contains("fossil")) return 18000L;
-        if (path.equals("healing_machine")) return withCraftFee(58000L);
-        if (path.equals("pc")) return withCraftFee(15000L);
-        if (path.equals("pasture")) return withCraftFee(18000L);
+        if (path.equals("fire_stone") || path.equals("water_stone") || path.equals("thunder_stone")
+                || path.equals("leaf_stone") || path.equals("moon_stone") || path.equals("sun_stone")
+                || path.equals("shiny_stone") || path.equals("dusk_stone") || path.equals("dawn_stone")
+                || path.equals("ice_stone") || path.equals("oval_stone")) {
+            return 15000L;
+        }
+
+        // Tumblestones & Fossils & Relic Coin
+        if (path.equals("tumblestone") || path.equals("sky_tumblestone") || path.equals("black_tumblestone")) {
+            return 1200L;
+        }
+        if (path.contains("fossil") || path.equals("old_amber")) return 18000L;
+        if (path.equals("relic_coin")) return 5000L;
+
+        // Top uncraftable medicines
         if (path.equals("max_revive")) return 6000L;
         if (path.equals("revive") || path.equals("max_potion") || path.equals("full_restore")) return 2500L;
-        if (path.contains("potion") || path.contains("elixir") || path.contains("ether")) return 800L;
-        if (path.contains("apricorn")) return 25L;
-        if (path.contains("berry")) return 35L;
-        return 200L;
+
+        // Raw foraging / farming base materials (logs, apricorns, berries, herbs)
+        if (path.endsWith("_log") || path.endsWith("_wood")) return 50L;
+        if (path.endsWith("_apricorn")) return 25L;
+        if (path.endsWith("_apricorn_seed") || path.endsWith("_apricorn_sprout") || path.endsWith("_sapling")) return 30L;
+        if (path.endsWith("_berry")) return 35L;
+        if (path.equals("medicinal_leek") || path.equals("big_root") || path.equals("energy_root")
+                || path.equals("revival_herb") || path.equals("vivichoke") || path.equals("vivichoke_seeds")
+                || path.equals("pep_up_flower") || path.equals("galarica_nuts") || path.equals("galarica_twig")) {
+            return 80L;
+        }
+        if (path.equals("mental_herb") || path.equals("power_herb") || path.equals("white_herb") || path.equals("mirror_herb")) {
+            return 8000L;
+        }
+
+        // Everything else (craftable Poké Balls, PC, Healing Machine, Pasture, Fossil Analyzer,
+        // Restoration Tank, Monitor, Pokedex, Poké Rods, Wood Planks/Doors, Relic Coin Pouch/Sack, etc.)
+        // returns 0L so real-economy's recalculateFromRecipes() computes the exact recipe-backed price!
+        return 0L;
     }
 
     private void onServerTick(MinecraftServer server) {

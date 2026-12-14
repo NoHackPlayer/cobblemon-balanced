@@ -12,6 +12,9 @@
   "entrypoints": {
     "main": [
       "com.nohackplayer.cobblemonbalanced.CobblemonBalancedMod"
+    ],
+    "client": [
+      "com.nohackplayer.cobblemonbalanced.CobblemonBalancedClientMod"
     ]
   },
   "depends": {
