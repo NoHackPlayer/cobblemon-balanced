@@ -73,6 +73,8 @@ public class PokemonNameplateMixin {
     @Unique
     private static Method cb$mGetClientPlayerData;
     @Unique
+    private static Method cb$mGetBattle;
+    @Unique
     private static Method cb$mGetShowChallengeLabel;
 
     @Unique
@@ -123,6 +125,9 @@ public class PokemonNameplateMixin {
             Class<?> clientCls = Class.forName("com.cobblemon.mod.common.client.CobblemonClient");
             cb$cobblemonClientInstance = clientCls.getField("INSTANCE").get(null);
             cb$mGetClientPlayerData = clientCls.getMethod("getClientPlayerData");
+            try {
+                cb$mGetBattle = clientCls.getMethod("getBattle");
+            } catch (Throwable ignored) {}
 
             Class<?> playerDataCls = Class.forName("com.cobblemon.mod.common.api.storage.player.client.ClientGeneralPlayerData");
             cb$mGetShowChallengeLabel = playerDataCls.getMethod("getShowChallengeLabel");
@@ -162,6 +167,11 @@ public class PokemonNameplateMixin {
         }
         try {
             if (entity.isInvisible()) {
+                ci.cancel();
+                return;
+            }
+            // Hide floating 3D nameplates during active Pokemon battles (top battle HUD already shows names/HP)
+            if (cb$mGetBattle != null && cb$mGetBattle.invoke(cb$cobblemonClientInstance) != null) {
                 ci.cancel();
                 return;
             }
@@ -278,10 +288,10 @@ public class PokemonNameplateMixin {
             double extraClearance = bbHeight > 1.5 ? 1.0 : 0.82;
             double yOffset = bbHeight + extraClearance;
 
-            // Smooth distance-aware scale (sleeker than vanilla 0.025)
+            // Smooth distance-aware scale (compact up close, legible from afar)
             double dist = Math.sqrt(distSq);
-            float scaleFactor = (float) Mth.clamp(0.82 + (dist / 36.0) * 0.35, 0.82, 1.18);
-            float pixelScale = 0.021f * scaleFactor;
+            float scaleFactor = (float) Mth.clamp(0.52 + (dist / 26.0) * 0.50, 0.52, 1.02);
+            float pixelScale = 0.019f * scaleFactor;
 
             Font font = mc.font;
             int fullBright = 0x00F000F0; // LightCoordsUtil.pack(15, 15)
