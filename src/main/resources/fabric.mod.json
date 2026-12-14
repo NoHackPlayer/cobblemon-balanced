@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "id": "cobblemon_balanced",
+  "version": "${version}",
+  "name": "Cobblemon Balanced Integration",
+  "description": "Balances Cobblemon for NoHackServer 26.3: 3-follow limit with subtle type buffs, legendary-only flight with speed cap, natural spawn rates, metal-tiered Poké Ball recipes, and real-economy pricing bridge.",
+  "authors": [
+    "NoHackPlayer"
+  ],
+  "license": "MIT",
+  "environment": "*",
+  "entrypoints": {
+    "main": [
+      "com.nohackplayer.cobblemonbalanced.CobblemonBalancedMod"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.20.0",
+    "minecraft": "~26.3",
+    "java": ">=25",
+    "fabric-api": "*"
+  },
+  "suggests": {
+    "cobblemon": "*",
+    "randomoredrop": "*"
+  }
+}

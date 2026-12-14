@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "STS",
+    "IRI",
+    "IDI"
+  ],
+  "key": {
+    "S": "randomoredrop:silver_ingot",
+    "T": "randomoredrop:titanium_ingot",
+    "I": "minecraft:iron_ingot",
+    "D": "minecraft:redstone_block",
+    "R": "cobblemon:max_revive"
+  },
+  "result": {
+    "id": "cobblemon:healing_machine"
+  }
+}

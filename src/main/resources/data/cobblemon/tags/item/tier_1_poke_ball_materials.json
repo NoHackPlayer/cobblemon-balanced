@@ -1,0 +1,7 @@
+{
+  "replace": true,
+  "values": [
+    "minecraft:copper_ingot",
+    "randomoredrop:tin_ingot"
+  ]
+}
