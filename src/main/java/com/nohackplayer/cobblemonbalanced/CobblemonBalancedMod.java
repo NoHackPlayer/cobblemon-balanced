@@ -1,13 +1,17 @@
 package com.nohackplayer.cobblemonbalanced;
 
 import net.fabricmc.api.ModInitializer;
+import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.core.Holder;
+import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -42,9 +46,12 @@ import java.util.UUID;
  * 3. Only Legendary / Mythical / Ultra Beast Pokémon can fly when ridden, capped below aircraft speed.
  * 4. Softly tunes Cobblemon's wild spawn rate once in config/cobblemon/main.json for healthy TPS.
  * 5. Registers balanced Cobblemon item prices into real-economy (ModEconomy.setExternalCents) via reflection.
+ * 6. Sealed Pokémon Contracts (/poke pack|sell|price) for rarity-priced selling, Market & Auction trading.
  */
 public class CobblemonBalancedMod implements ModInitializer {
     public static final String MOD_ID = "cobblemon_balanced";
+
+    public static Item POKEMON_CONTRACT;
 
     private static final int MAX_FOLLOWING_POKEMON = 3;
     private static final double BUFF_RANGE = 24.0;
@@ -74,7 +81,17 @@ public class CobblemonBalancedMod implements ModInitializer {
 
     @Override
     public void onInitialize() {
+        ResourceKey<Item> contractKey = ResourceKey.create(Registries.ITEM, Identifier.fromNamespaceAndPath(MOD_ID, "pokemon_contract"));
+        POKEMON_CONTRACT = Registry.register(
+                BuiltInRegistries.ITEM,
+                contractKey,
+                new PokemonContractItem(new Item.Properties().setId(contractKey).stacksTo(1))
+        );
+
         initCobblemonReflection();
+
+        CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
+                PokemonTradeHelper.registerCommands(dispatcher));
 
         ServerLifecycleEvents.SERVER_STARTING.register(server -> {
             tuneSpawnConfig();
