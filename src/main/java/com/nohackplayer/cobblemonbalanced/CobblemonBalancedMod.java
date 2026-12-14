@@ -178,26 +178,50 @@ public class CobblemonBalancedMod implements ModInitializer {
         }
     }
 
-    private static void tuneSpawnConfig() {
+    public static void tuneSpawnConfig() {
+        // 1. Apply directly to live Cobblemon.config in memory so it takes effect immediately on BOTH server & client!
+        try {
+            Class<?> cobblemonCls = Class.forName("com.cobblemon.mod.common.Cobblemon");
+            Object inst = cobblemonCls.getField("INSTANCE").get(null);
+            Object cfg = cobblemonCls.getMethod("getConfig").invoke(inst);
+            if (cfg != null) {
+                Class<?> c = cfg.getClass();
+                c.getMethod("setPokemonPerChunk", float.class).invoke(cfg, 0.08f);
+                c.getMethod("setPokeSnackPokemonPerChunk", float.class).invoke(cfg, 0.20f);
+                c.getMethod("setTicksBetweenSpawnAttempts", float.class).invoke(cfg, 400.0f);
+                c.getMethod("setMaximumSpawnsPerPass", int.class).invoke(cfg, 2);
+                c.getMethod("setMinimumDistanceBetweenEntities", double.class).invoke(cfg, 12.0);
+                c.getMethod("setDespawnerNearDistance", float.class).invoke(cfg, 48.0f);
+                c.getMethod("setDespawnerFarDistance", float.class).invoke(cfg, 128.0f);
+                c.getMethod("setDespawnerMinAgeTicks", int.class).invoke(cfg, 6000);
+                c.getMethod("setDespawnerMaxAgeTicks", int.class).invoke(cfg, 24000);
+            }
+        } catch (Throwable ignored) {}
+
+        // 2. Also persist into config/cobblemon/main.json once for v4
         try {
             Path configDir = FabricLoader.getInstance().getConfigDir().resolve("cobblemon");
-            Path marker = configDir.resolve(".cobblemon_balanced_v1");
+            Path marker = configDir.resolve(".cobblemon_balanced_v4");
             Path mainJson = configDir.resolve("main.json");
             if (Files.exists(marker) || !Files.exists(mainJson)) {
                 return;
             }
             String content = Files.readString(mainJson, StandardCharsets.UTF_8);
             String updated = content
-                    .replaceAll("\"pokemonPerChunk\"\\s*:\\s*[0-9.]+", "\"pokemonPerChunk\": 0.45")
-                    .replaceAll("\"pokeSnackPokemonPerChunk\"\\s*:\\s*[0-9.]+", "\"pokeSnackPokemonPerChunk\": 1.0")
-                    .replaceAll("\"ticksBetweenSpawnAttempts\"\\s*:\\s*[0-9.]+", "\"ticksBetweenSpawnAttempts\": 45.0")
-                    .replaceAll("\"maximumSpawnsPerPass\"\\s*:\\s*[0-9]+", "\"maximumSpawnsPerPass\": 4")
-                    .replaceAll("\"minimumDistanceBetweenEntities\"\\s*:\\s*[0-9.]+", "\"minimumDistanceBetweenEntities\": 14.0")
+                    .replaceAll("\"pokemonPerChunk\"\\s*:\\s*[0-9.]+", "\"pokemonPerChunk\": 0.08")
+                    .replaceAll("\"pokeSnackPokemonPerChunk\"\\s*:\\s*[0-9.]+", "\"pokeSnackPokemonPerChunk\": 0.2")
+                    .replaceAll("\"ticksBetweenSpawnAttempts\"\\s*:\\s*[0-9.]+", "\"ticksBetweenSpawnAttempts\": 400.0")
+                    .replaceAll("\"maximumSpawnsPerPass\"\\s*:\\s*[0-9]+", "\"maximumSpawnsPerPass\": 2")
+                    .replaceAll("\"minimumDistanceBetweenEntities\"\\s*:\\s*[0-9.]+", "\"minimumDistanceBetweenEntities\": 12.0")
+                    .replaceAll("\"despawnerNearDistance\"\\s*:\\s*[0-9.]+", "\"despawnerNearDistance\": 48.0")
+                    .replaceAll("\"despawnerFarDistance\"\\s*:\\s*[0-9.]+", "\"despawnerFarDistance\": 128.0")
+                    .replaceAll("\"despawnerMinAgeTicks\"\\s*:\\s*[0-9]+", "\"despawnerMinAgeTicks\": 6000")
+                    .replaceAll("\"despawnerMaxAgeTicks\"\\s*:\\s*[0-9]+", "\"despawnerMaxAgeTicks\": 24000")
                     .replaceAll("\"experienceMultiplier\"\\s*:\\s*[0-9.]+", "\"experienceMultiplier\": 1.5");
             if (!updated.equals(content)) {
                 Files.writeString(mainJson, updated, StandardCharsets.UTF_8);
             }
-            Files.writeString(marker, "balanced=true\n", StandardCharsets.UTF_8);
+            Files.writeString(marker, "balanced=v4\n", StandardCharsets.UTF_8);
         } catch (Throwable ignored) {}
     }
 

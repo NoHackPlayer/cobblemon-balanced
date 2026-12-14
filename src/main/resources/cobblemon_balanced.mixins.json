@@ -3,7 +3,8 @@
   "package": "com.nohackplayer.cobblemonbalanced.mixin",
   "compatibilityLevel": "JAVA_25",
   "client": [
-    "PartyOverlayMixin"
+    "PartyOverlayMixin",
+    "PokemonNameplateMixin"
   ],
   "injectors": {
     "defaultRequire": 0

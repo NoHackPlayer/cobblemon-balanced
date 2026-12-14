@@ -9,6 +9,9 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 public class CobblemonBalancedClientMod implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
-        ClientLifecycleEvents.CLIENT_STARTED.register(client -> CobblemonBalancedMod.registerRealEconomyPrices());
+        ClientLifecycleEvents.CLIENT_STARTED.register(client -> {
+            CobblemonBalancedMod.tuneSpawnConfig();
+            CobblemonBalancedMod.registerRealEconomyPrices();
+        });
     }
 }
