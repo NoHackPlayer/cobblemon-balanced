@@ -129,7 +129,8 @@ public final class PokemonTradeHelper {
             int spa,
             int spd,
             int spe,
-            String ivBreakdown
+            String ivBreakdown,
+            String buffSummary
     ) {}
 
     public static void registerCommands(CommandDispatcher<CommandSourceStack> dispatcher) {
@@ -163,6 +164,13 @@ public final class PokemonTradeHelper {
                 .then(Commands.literal("rank").executes(ctx -> {
                     if (ctx.getSource().getEntity() instanceof ServerPlayer sp) {
                         return PokemonTournamentManager.sendStatus(sp);
+                    }
+                    return 0;
+                }))
+                .then(Commands.literal("buff").executes(ctx -> {
+                    if (ctx.getSource().getEntity() instanceof ServerPlayer sp) {
+                        CobblemonBalancedMod.sendActiveBuffsSummary(sp);
+                        return 1;
                     }
                     return 0;
                 }))
@@ -214,7 +222,8 @@ public final class PokemonTradeHelper {
                 .append(Component.literal("\n§e/poke pack <1-6>  §7- 封裝成「轉讓契約」（可上架市集、拍賣行、快速出售或右鍵領回）"))
                 .append(Component.literal("\n§e/poke sell <1-6>  §7- 直接出售給系統換金幣（需 confirm 確認）"))
                 .append(Component.literal("\n§a/poke join §7/ §e/poke leave §7- 報名或退出定時隨機對戰大賽"))
-                .append(Component.literal("\n§b/poke rank §7- 查看對戰大賽剩餘時間與即時勝場排行")), false);
+                .append(Component.literal("\n§b/poke rank §7- 查看對戰大賽剩餘時間與即時勝場排行"))
+                .append(Component.literal("\n§d/poke buff §7- 查看目前跟隨寶可夢提供的 Buff 與全屬性對照表")), false);
         return 1;
     }
 
@@ -348,11 +357,30 @@ public final class PokemonTradeHelper {
         String caughtBallName = readCaughtBallName(pokemon);
         String natureName = readNatureName(pokemon);
         String abilityName = readAbilityName(pokemon);
+        int tier = (legendary || mythical || ultraBeast || level >= 80) ? 2 : (level >= 40 ? 1 : 0);
+        String buffSummary = readBuffSummary(pokemon, tier);
 
         return new Valuation(
                 displayName, rarityLabel, rarityColor, level, shiny, bst, ivTotal, ivPct, priceCents,
-                caughtBallName, natureName, abilityName, hp, atk, def, spa, spd, spe, ivBreakdown
+                caughtBallName, natureName, abilityName, hp, atk, def, spa, spd, spe, ivBreakdown, buffSummary
         );
+    }
+
+    private static String readBuffSummary(Object pokemon, int tier) {
+        try {
+            Object typesObj = pokemon.getClass().getMethod("getTypes").invoke(pokemon);
+            if (typesObj instanceof Iterable<?> it) {
+                List<String> parts = new ArrayList<>();
+                for (Object t : it) {
+                    if (t == null) continue;
+                    String tn = String.valueOf(t.getClass().getMethod("getName").invoke(t)).toLowerCase(Locale.ROOT);
+                    String desc = CobblemonBalancedMod.describeTypeBuff(tn, tier);
+                    if (!parts.contains(desc)) parts.add(desc);
+                }
+                if (!parts.isEmpty()) return String.join(" / ", parts);
+            }
+        } catch (Throwable ignored) {}
+        return "依屬性提供隨行加成";
     }
 
     private static int invokeIntSafe(Object target, String methodName, int fallback) {
@@ -681,6 +709,10 @@ public final class PokemonTradeHelper {
         }
         lore.add(Component.literal(ivLine).withStyle(ChatFormatting.AQUA));
         lore.add(Component.literal("種族值 BST：" + v.bst()).withStyle(ChatFormatting.DARK_AQUA));
+        if (v.buffSummary() != null && !v.buffSummary().isEmpty()) {
+            lore.add(Component.literal("隨行 Buff：").withStyle(ChatFormatting.GRAY)
+                    .append(Component.literal(v.buffSummary()).withStyle(ChatFormatting.LIGHT_PURPLE)));
+        }
         if (v.shiny()) {
             lore.add(Component.literal("★ 異色閃光寶可夢（3x 稀有加成）").withStyle(ChatFormatting.LIGHT_PURPLE));
         }

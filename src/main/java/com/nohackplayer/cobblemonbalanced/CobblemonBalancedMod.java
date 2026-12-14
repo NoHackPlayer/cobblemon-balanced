@@ -117,6 +117,20 @@ public class CobblemonBalancedMod implements ModInitializer {
             return net.minecraft.world.InteractionResult.PASS;
         });
 
+        net.fabricmc.fabric.api.creativetab.v1.CreativeModeTabEvents.MODIFY_OUTPUT_ALL.register((tab, output) -> {
+            // Keep creative tabs & JEI clean: hide trimmed Poké Balls, campfire pots, and tumblestones
+            try {
+                java.util.function.Predicate<net.minecraft.world.item.ItemStack> shouldHide = st -> {
+                    if (st == null || st.isEmpty()) return false;
+                    Identifier k = BuiltInRegistries.ITEM.getKey(st.getItem());
+                    if (k == null || !"cobblemon".equals(k.getNamespace())) return false;
+                    return isTrimmedCreativeItem(k.getPath());
+                };
+                output.getDisplayStacks().removeIf(shouldHide);
+                output.getSearchTabStacks().removeIf(shouldHide);
+            } catch (Throwable ignored) {}
+        });
+
         ServerLifecycleEvents.SERVER_STARTING.register(server -> {
             tuneSpawnConfig();
             registerRealEconomyPrices();
@@ -548,6 +562,100 @@ public class CobblemonBalancedMod implements ModInitializer {
             return;
         }
         player.addEffect(new MobEffectInstance(effect, duration, amplifier, true, false, true));
+    }
+
+    private static final Set<String> KEEP_CLASSIC_BALLS = Set.of(
+            "poke_ball", "great_ball", "ultra_ball",
+            "quick_ball", "dusk_ball", "dive_ball",
+            "luxury_ball", "master_ball",
+            "iron_ball", "light_ball", "smoke_ball"
+    );
+
+    public static boolean isTrimmedCreativeItem(String path) {
+        if (path == null) return false;
+        if (path.endsWith("_ball") && !KEEP_CLASSIC_BALLS.contains(path)) return true;
+        if (path.contains("campfire_pot") || path.contains("aprijuice") || path.contains("tumblestone")) return true;
+        return false;
+    }
+
+    public static String describeTypeBuff(String typeName, int tier) {
+        return switch (typeName.toLowerCase(Locale.ROOT)) {
+            case "fire" -> "火焰抗性";
+            case "water" -> tier >= 2 ? "水下呼吸＋海豚的恩惠" : "水下呼吸";
+            case "electric" -> "速度 I";
+            case "grass" -> tier >= 2 ? "持續緩慢回血 (強化)" : "持續緩慢回血";
+            case "ice" -> tier >= 1 ? "免疫結凍＋抗性 I" : "免疫結凍";
+            case "rock", "steel" -> "抗性 I";
+            case "ground", "bug" -> tier >= 2 ? "急迫 II" : "急迫 I";
+            case "fighting" -> tier >= 2 ? "力量 I" : "急迫 I";
+            case "flying" -> tier >= 1 ? "高空自動緩降＋跳躍提升 I" : "高空自動緩降";
+            case "psychic", "fairy" -> tier >= 1 ? "幸運 I＋夜視" : "幸運 I";
+            case "ghost", "dark" -> "夜視";
+            case "poison" -> "自動解毒";
+            case "dragon" -> tier >= 2 ? "抗性 I＋速度 I" : "抗性 I";
+            case "normal" -> tier >= 1 ? "緩慢補充飽食度" : "Lv.40+ 緩慢回飽食度";
+            default -> "無特殊加成";
+        };
+    }
+
+    public static void sendActiveBuffsSummary(ServerPlayer player) {
+        if (!cobblemonLoaded || !(player.level() instanceof ServerLevel sl)) {
+            player.sendSystemMessage(Component.literal("§cCobblemon 尚未載入。"));
+            return;
+        }
+        UUID pid = player.getUUID();
+        Set<UUID> mainSlotUuids = PokemonTradeHelper.getMainSlotPokemonUuids(player);
+        AABB searchBox = player.getBoundingBox().inflate(BUFF_RANGE);
+        List<String> activeLines = new ArrayList<>();
+        int strongCount = 0;
+
+        for (Entity e : sl.getEntities(player, searchBox, ent -> ent.isAlive() && pokemonEntityClass.isInstance(ent))) {
+            try {
+                if (!pid.equals(mGetOwnerUUID.invoke(e))) continue;
+                Object pokemon = mGetPokemon.invoke(e);
+                if (pokemon == null) continue;
+                Object u = pokemon.getClass().getMethod("getUuid").invoke(pokemon);
+                if (!mainSlotUuids.isEmpty() && u instanceof UUID id && !mainSlotUuids.contains(id)) continue;
+
+                Component nameComp = (Component) pokemon.getClass().getMethod("getDisplayName", boolean.class).invoke(pokemon, false);
+                String name = nameComp != null ? nameComp.getString() : "寶可夢";
+                int level = (int) mGetLevel.invoke(pokemon);
+                boolean rare = isRarePokemon(pokemon);
+                int tier = (rare || level >= 80) ? 2 : (level >= 40 ? 1 : 0);
+                if (tier >= 1) strongCount++;
+                String tierTag = tier == 2 ? "§6[滿階]" : (tier == 1 ? "§b[進階]" : "§7[基礎]");
+
+                List<String> buffs = new ArrayList<>();
+                Iterable<?> types = (Iterable<?>) mGetTypes.invoke(pokemon);
+                if (types != null) {
+                    for (Object t : types) {
+                        if (t == null) continue;
+                        String tn = String.valueOf(mTypeGetName.invoke(t)).toLowerCase(Locale.ROOT);
+                        buffs.add(tn + "→" + describeTypeBuff(tn, tier));
+                    }
+                }
+                activeLines.add("§f• §a" + name + " §eLv." + level + " " + tierTag + " §7：§b" + String.join(" / ", buffs));
+            } catch (Throwable ignored) {}
+        }
+
+        StringBuilder sb = new StringBuilder();
+        sb.append("§6§l━━━━━━━━ 寶可夢隨行 Buff 狀態 ━━━━━━━━\n");
+        if (activeLines.isEmpty()) {
+            sb.append("§7目前身邊 24 格內沒有放出主要席（1～3 格）寶可夢。\n");
+        } else {
+            sb.append("§a正在生效的跟隨加成（").append(activeLines.size()).append("/3 隻）：\n");
+            for (String line : activeLines) {
+                sb.append(line).append("\n");
+            }
+            if (strongCount >= 3) {
+                sb.append("§d★ 3 隻進階/神獸同時跟隨額外加成：幸運 I\n");
+            }
+        }
+        sb.append("§e[階級規則] §7Lv.1-39 基礎｜Lv.40-79 進階｜Lv.80+ 或神獸 滿階\n");
+        sb.append("§7火:火抗 | 水:水下呼吸/海豚 | 電:速度 | 草:回血 | 冰:防凍/抗性\n");
+        sb.append("§7岩鋼:抗性 | 地蟲:急迫 | 格鬥:急迫/力量 | 飛行:緩降/跳躍 | 龍:抗性/速度\n");
+        sb.append("§7超能妖精:幸運/夜視 | 幽靈惡:夜視 | 毒:解毒 | 一般:回飽食度");
+        player.sendSystemMessage(Component.literal(sb.toString()));
     }
 
     private static boolean isRarePokemon(Object pokemon) {
