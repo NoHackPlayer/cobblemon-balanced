@@ -260,6 +260,10 @@ public class CobblemonBalancedMod implements ModInitializer {
         // Rare training & competitive items
         if (path.equals("ability_patch")) return 250000L;
         if (path.equals("ability_capsule")) return 80000L;
+        if (path.equals("gold_bottle_cap")) return 180000L;
+        if (path.equals("bottle_cap") || path.equals("silver_bottle_cap")) return 40000L;
+        if (path.equals("tm") || path.equals("technical_machine") || path.startsWith("tm_") || path.endsWith("_tm")) return 15000L;
+        if (path.equals("tr") || path.startsWith("tr_") || path.endsWith("_tr")) return 8000L;
         if (path.equals("pp_max")) return 50000L;
         if (path.equals("pp_up")) return 18000L;
         if (path.equals("rare_candy")) return 35000L;
