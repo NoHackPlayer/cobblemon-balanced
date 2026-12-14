@@ -231,6 +231,29 @@ public final class PokemonTradeHelper {
         return count;
     }
 
+    /**
+     * Returns the set of Pokémon UUIDs currently occupying the 3 Main Party slots (indices 0, 1, 2).
+     * Slots 3, 4, 5 are Reserve slots and cannot follow the player outside of battle.
+     */
+    public static Set<UUID> getMainSlotPokemonUuids(ServerPlayer sp) {
+        Set<UUID> mainIds = new java.util.HashSet<>();
+        if (!ensureInit() || sp == null) return mainIds;
+        try {
+            Object party = getParty(sp);
+            if (party == null) return mainIds;
+            for (int i = 0; i < 3; i++) {
+                Object poke = mPartyGet.invoke(party, i);
+                if (poke != null) {
+                    Object uuidObj = poke.getClass().getMethod("getUuid").invoke(poke);
+                    if (uuidObj instanceof UUID u) {
+                        mainIds.add(u);
+                    }
+                }
+            }
+        } catch (Throwable ignored) {}
+        return mainIds;
+    }
+
     private static Valuation evaluate(Object pokemon) throws Exception {
         Component nameComp = (Component) mGetDisplayName.invoke(pokemon, false);
         String displayName = nameComp != null ? nameComp.getString() : "Pokémon";
@@ -585,6 +608,43 @@ public final class PokemonTradeHelper {
         }
     }
 
+    public static boolean packEntityToInventory(ServerPlayer sp, Object pokemon) {
+        if (!ensureInit() || sp == null || pokemon == null) return false;
+        if (sp.getInventory().getFreeSlot() < 0) {
+            sp.sendSystemMessage(Component.literal("§c背包空間不足，請至少清出 1 格空位再收入精靈球！"));
+            return false;
+        }
+        try {
+            Object party = getParty(sp);
+            Valuation v = evaluate(pokemon);
+            mRecall.invoke(pokemon);
+
+            CompoundTag pokeNbt = (CompoundTag) mSaveToNBT.invoke(pokemon, sp.level().registryAccess(), new CompoundTag());
+            if (pokeNbt == null || pokeNbt.isEmpty()) {
+                sp.sendSystemMessage(Component.literal("§c封裝寶可夢失敗，未移除你的寶可夢。"));
+                return false;
+            }
+            boolean removed = Boolean.TRUE.equals(mPartyRemove.invoke(party, pokemon));
+            if (!removed) {
+                sp.sendSystemMessage(Component.literal("§c無法將該寶可夢收進背包（可能正在對戰中）。"));
+                return false;
+            }
+            ItemStack ball = buildContractStack(pokeNbt, v);
+            if (!sp.getInventory().add(ball)) {
+                sp.level().addFreshEntity(new net.minecraft.world.entity.item.ItemEntity(sp.level(), sp.getX(), sp.getY(), sp.getZ(), ball));
+            }
+            sp.level().playSound(null, sp.blockPosition(), SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 0.8F, 1.3F);
+            sp.sendSystemMessage(Component.literal("§a已將 ")
+                    .append(Component.literal(v.displayName()).withStyle(v.rarityColor(), ChatFormatting.BOLD))
+                    .append(Component.literal(" §eLv." + v.level() + (v.shiny() ? " §d★異色" : "")))
+                    .append(Component.literal(" §a收進背包的「封印精靈球」！§7（右鍵直接放回隊伍並召喚出來）")));
+            return true;
+        } catch (Throwable t) {
+            sp.sendSystemMessage(Component.literal("§c收進背包失敗：" + t.getMessage()));
+            return false;
+        }
+    }
+
     private static ItemStack buildContractStack(CompoundTag pokeNbt, Valuation v) {
         ItemStack stack = new ItemStack(CobblemonBalancedMod.POKEMON_CONTRACT);
 
@@ -595,7 +655,7 @@ public final class PokemonTradeHelper {
         root.putString(TAG_RARITY, v.rarityLabel());
         stack.set(DataComponents.CUSTOM_DATA, CustomData.of(root));
 
-        Component title = Component.literal("[寶可夢契約] ").withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD)
+        Component title = Component.literal("[精靈球] ").withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD)
                 .append(Component.literal(v.displayName()).withStyle(v.rarityColor(), ChatFormatting.BOLD))
                 .append(Component.literal(" Lv." + v.level()).withStyle(ChatFormatting.YELLOW))
                 .append(v.shiny() ? Component.literal(" ★異色").withStyle(ChatFormatting.LIGHT_PURPLE, ChatFormatting.BOLD) : Component.empty());
@@ -625,8 +685,8 @@ public final class PokemonTradeHelper {
             lore.add(Component.literal("★ 異色閃光寶可夢（3x 稀有加成）").withStyle(ChatFormatting.LIGHT_PURPLE));
         }
         lore.add(Component.literal("系統回收估價：" + formatCoins(v.priceCents()) + " 金幣").withStyle(ChatFormatting.GOLD));
-        lore.add(Component.literal("右鍵使用：領取至隊伍（滿編自動存入 PC）").withStyle(ChatFormatting.GREEN));
-        lore.add(Component.literal("可於電腦「市集 / 拍賣行 / 快速出售」自由交易").withStyle(ChatFormatting.DARK_GRAY));
+        lore.add(Component.literal("右鍵使用：領回隊伍並直接召喚出來（滿編存 PC）").withStyle(ChatFormatting.GREEN));
+        lore.add(Component.literal("潛行+右鍵跟隨寶可夢可再收回背包｜支援市集與拍賣").withStyle(ChatFormatting.DARK_GRAY));
         stack.set(DataComponents.LORE, new ItemLore(lore));
 
         return stack;
@@ -634,18 +694,18 @@ public final class PokemonTradeHelper {
 
     public static boolean unsealContract(ServerPlayer sp, ItemStack stack) {
         if (!ensureInit()) {
-            sp.sendSystemMessage(Component.literal("§cCobblemon 尚未載入，無法領取。"));
+            sp.sendSystemMessage(Component.literal("§cCobblemon 尚未載入，無法召喚。"));
             return false;
         }
         CustomData cd = stack.get(DataComponents.CUSTOM_DATA);
         if (cd == null) {
-            sp.sendSystemMessage(Component.literal("§c這是一張空白契約，裡面沒有封裝任何寶可夢。"));
+            sp.sendSystemMessage(Component.literal("§c這是一顆空的封印精靈球，裡面沒有寶可夢。"));
             return false;
         }
         CompoundTag root = cd.copyTag();
         Optional<CompoundTag> pokeOpt = root.getCompound(TAG_POKEMON);
         if (pokeOpt.isEmpty() || pokeOpt.get().isEmpty()) {
-            sp.sendSystemMessage(Component.literal("§c契約資料不完整，無法解封。"));
+            sp.sendSystemMessage(Component.literal("§c精靈球資料不完整，無法召喚。"));
             return false;
         }
         try {
@@ -653,10 +713,16 @@ public final class PokemonTradeHelper {
             mLoadFromNBT.invoke(pokemon, sp.level().registryAccess(), pokeOpt.get().copy());
 
             Object party = getParty(sp);
+            boolean partyHadSpace = countParty(party) < 6;
             boolean added = Boolean.TRUE.equals(mPartyAdd.invoke(party, pokemon));
             if (!added) {
                 sp.sendSystemMessage(Component.literal("§c你的隊伍與 PC 都滿了，無法領取寶可夢！"));
                 return false;
+            }
+
+            boolean summoned = false;
+            if (partyHadSpace && sp.level() instanceof net.minecraft.server.level.ServerLevel sl) {
+                summoned = trySendOut(pokemon, sl, sp);
             }
 
             Component pokeName = (Component) mGetDisplayName.invoke(pokemon, false);
@@ -665,14 +731,34 @@ public final class PokemonTradeHelper {
             stack.shrink(1);
 
             sp.level().playSound(null, sp.blockPosition(), SoundEvents.PLAYER_LEVELUP, SoundSource.PLAYERS, 0.7F, 1.3F);
-            sp.sendSystemMessage(Component.literal("§a成功解封契約！已領取 ")
+            String statusMsg = summoned
+                    ? " §a已召喚到你面前！（潛行+右鍵可收回背包，或按 R 鍵切換）"
+                    : (partyHadSpace ? " §a已加入隊伍！（按 R 鍵即可放出）" : " §e隊伍已滿，已自動存入 PC！");
+            sp.sendSystemMessage(Component.literal("§a成功放出 ")
                     .append(pokeName != null ? pokeName.copy().withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD) : Component.literal("寶可夢"))
-                    .append(Component.literal(" §eLv." + level + (shiny ? " §d★異色" : "") + " §a（隊伍滿編已自動存入 PC）")));
+                    .append(Component.literal(" §eLv." + level + (shiny ? " §d★異色" : "") + statusMsg)));
             return true;
         } catch (Throwable t) {
-            sp.sendSystemMessage(Component.literal("§c解封寶可夢失敗：" + t.getMessage()));
+            sp.sendSystemMessage(Component.literal("§c放出寶可夢失敗：" + t.getMessage()));
             return false;
         }
+    }
+
+    private static boolean trySendOut(Object pokemon, net.minecraft.server.level.ServerLevel sl, ServerPlayer sp) {
+        try {
+            net.minecraft.world.phys.Vec3 pos = sp.position().add(sp.getLookAngle().multiply(1.5, 0.0, 1.5)).add(0.0, 0.2, 0.0);
+            for (Method m : pokemon.getClass().getMethods()) {
+                if (!"sendOut".equals(m.getName())) continue;
+                Class<?>[] params = m.getParameterTypes();
+                if (params.length == 2
+                        && params[0].isAssignableFrom(net.minecraft.server.level.ServerLevel.class)
+                        && params[1].isAssignableFrom(net.minecraft.world.phys.Vec3.class)) {
+                    Object res = m.invoke(pokemon, sl, pos);
+                    return res != null;
+                }
+            }
+        } catch (Throwable ignored) {}
+        return false;
     }
 
     private static long depositRealEconomy(UUID playerId, long cents) {

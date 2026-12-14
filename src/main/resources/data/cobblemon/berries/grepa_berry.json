@@ -1,0 +1,219 @@
+{
+  "baseYield": {
+    "min": 1,
+    "max": 2
+  },
+  "preferredBiomeTags": [
+    "cobblemon:is_forest"
+  ],
+  "growthTime": {
+    "min": 50,
+    "max": 60
+  },
+  "refreshRate": {
+    "min": 25,
+    "max": 29
+  },
+  "favoriteMulches": [
+    "peat"
+  ],
+  "growthFactors": [
+    {
+      "variant": "cobblemon:preferred_biome",
+      "bonusYield": {
+        "min": 0,
+        "max": 1
+      }
+    }
+  ],
+  "randomizedGrowthPoints": true,
+  "spawnConditions": [],
+  "growthPoints": [
+    {
+      "position": {
+        "x": 3.5,
+        "y": 21.5,
+        "z": 3
+      },
+      "rotation": {
+        "x": 10,
+        "y": 32.5,
+        "z": -7.5
+      }
+    },
+    {
+      "position": {
+        "x": 9,
+        "y": 27.5,
+        "z": 5
+      },
+      "rotation": {
+        "x": 27.5,
+        "y": -27.5,
+        "z": 5
+      }
+    },
+    {
+      "position": {
+        "x": 12.5,
+        "y": 20.75,
+        "z": 6.5
+      },
+      "rotation": {
+        "x": 162.5,
+        "y": 2.5,
+        "z": -162.5
+      }
+    },
+    {
+      "position": {
+        "x": 3,
+        "y": 26,
+        "z": 7
+      },
+      "rotation": {
+        "x": -70,
+        "y": 77.5,
+        "z": -95
+      }
+    },
+    {
+      "position": {
+        "x": 11,
+        "y": 26.75,
+        "z": 12
+      },
+      "rotation": {
+        "x": -27.5,
+        "y": 42.5,
+        "z": -7.5
+      }
+    },
+    {
+      "position": {
+        "x": 8.75,
+        "y": 19.25,
+        "z": 14.25
+      },
+      "rotation": {
+        "x": -167.5,
+        "y": 17.5,
+        "z": 167.5
+      }
+    },
+    {
+      "position": {
+        "x": 13.5,
+        "y": 16.5,
+        "z": 11.25
+      },
+      "rotation": {
+        "x": 172.5,
+        "y": -70,
+        "z": -167.5
+      }
+    },
+    {
+      "position": {
+        "x": 8.25,
+        "y": 17,
+        "z": 1
+      },
+      "rotation": {
+        "x": -180,
+        "y": -17.5,
+        "z": -175
+      }
+    },
+    {
+      "position": {
+        "x": 2,
+        "y": 16.25,
+        "z": 10
+      },
+      "rotation": {
+        "x": -12.5,
+        "y": 30,
+        "z": -7.5
+      }
+    },
+    {
+      "position": {
+        "x": 3,
+        "y": 23.5,
+        "z": 14.25
+      },
+      "rotation": {
+        "x": 2.5,
+        "y": -77.5,
+        "z": -15
+      }
+    }
+  ],
+  "stageOnePositioning": {
+    "position": {
+      "x": 8.15,
+      "y": 3.75,
+      "z": 8.1
+    },
+    "rotation": {
+      "x": 5,
+      "y": -10,
+      "z": -7.5
+    }
+  },
+  "pokeSnackPositionings": [
+    {
+      "position": {
+        "x": 8,
+        "y": 11.15,
+        "z": 4.4
+      },
+      "rotation": {
+        "x": 155,
+        "y": 0,
+        "z": 0
+      }
+    },
+    {
+      "position": {
+        "x": 11.4,
+        "y": 11.15,
+        "z": 10.25
+      },
+      "rotation": {
+        "x": -25,
+        "y": -60,
+        "z": 180
+      }
+    },
+    {
+      "position": {
+        "x": 4.6,
+        "y": 11.15,
+        "z": 10.25
+      },
+      "rotation": {
+        "x": -25,
+        "y": 60,
+        "z": 180
+      }
+    }
+  ],
+  "mutations": {},
+  "sproutShape": "tall-sprout",
+  "matureShape": "tall-mature",
+  "weight": 1,
+  "tintIndexes": [],
+  "flowerModel": "cobblemon:flower.geo",
+  "flowerTexture": "cobblemon:flower",
+  "fruitModel": "cobblemon:grepa_berry.geo",
+  "fruitTexture": "cobblemon:grepa",
+  "boneMealChance": 0.32,
+  "colour": "YELLOW",
+  "flavours": {
+    "DRY": 10,
+    "SWEET": 10,
+    "SOUR": 10
+  }
+}

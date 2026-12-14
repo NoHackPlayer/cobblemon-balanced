@@ -93,6 +93,30 @@ public class CobblemonBalancedMod implements ModInitializer {
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
                 PokemonTradeHelper.registerCommands(dispatcher));
 
+        net.fabricmc.fabric.api.event.player.UseEntityCallback.EVENT.register((player, world, hand, entity, hitResult) -> {
+            if (!cobblemonLoaded || hand != net.minecraft.world.InteractionHand.MAIN_HAND || !player.isShiftKeyDown()) {
+                return net.minecraft.world.InteractionResult.PASS;
+            }
+            if (!pokemonEntityClass.isInstance(entity)) {
+                return net.minecraft.world.InteractionResult.PASS;
+            }
+            if (world.isClientSide()) {
+                return net.minecraft.world.InteractionResult.SUCCESS;
+            }
+            if (player instanceof ServerPlayer sp) {
+                try {
+                    Object owner = mGetOwnerUUID.invoke(entity);
+                    if (sp.getUUID().equals(owner)) {
+                        Object pokemon = mGetPokemon.invoke(entity);
+                        if (pokemon != null && PokemonTradeHelper.packEntityToInventory(sp, pokemon)) {
+                            return net.minecraft.world.InteractionResult.SUCCESS;
+                        }
+                    }
+                } catch (Throwable ignored) {}
+            }
+            return net.minecraft.world.InteractionResult.PASS;
+        });
+
         ServerLifecycleEvents.SERVER_STARTING.register(server -> {
             tuneSpawnConfig();
             registerRealEconomyPrices();
@@ -372,6 +396,46 @@ public class CobblemonBalancedMod implements ModInitializer {
         }
         if (owned.isEmpty()) return;
 
+        // Split party into Main (slots 1-3, active followers) vs Reserve (slots 4-6, reserve-only outside battle)
+        Set<UUID> mainSlotUuids = PokemonTradeHelper.getMainSlotPokemonUuids(player);
+        if (!mainSlotUuids.isEmpty()) {
+            List<Entity> mainFollowers = new ArrayList<>();
+            boolean recalledReserve = false;
+            for (Entity e : owned) {
+                try {
+                    boolean battling = false;
+                    try {
+                        Object b = e.getClass().getMethod("isBattling").invoke(e);
+                        battling = Boolean.TRUE.equals(b);
+                    } catch (Throwable ignored) {}
+                    Object poke = mGetPokemon.invoke(e);
+                    UUID pokeUuid = null;
+                    if (poke != null) {
+                        Object u = poke.getClass().getMethod("getUuid").invoke(poke);
+                        if (u instanceof UUID id) pokeUuid = id;
+                    }
+                    if (!battling && pokeUuid != null && !mainSlotUuids.contains(pokeUuid)) {
+                        mRecallWithAnimation.invoke(e);
+                        recalledReserve = true;
+                        continue;
+                    }
+                    mainFollowers.add(e);
+                } catch (Throwable ignored) {
+                    mainFollowers.add(e);
+                }
+            }
+            if (recalledReserve) {
+                long now = sl.getGameTime();
+                Long last = LAST_RECALL_WARN_TICK.get(pid);
+                if (last == null || now - last > 60L) {
+                    LAST_RECALL_WARN_TICK.put(pid, now);
+                    player.sendOverlayMessage(Component.literal("§e第 4～6 格為後備席，無法野外跟隨！請按 M 移至前 3 格（主要席）再派出。"));
+                }
+            }
+            owned = mainFollowers;
+        }
+        if (owned.isEmpty()) return;
+
         // Enforce maximum 3 following Pokémon at once
         if (owned.size() > MAX_FOLLOWING_POKEMON) {
             owned.sort(Comparator.comparingInt(Entity::getId));
@@ -386,7 +450,7 @@ public class CobblemonBalancedMod implements ModInitializer {
             Long last = LAST_RECALL_WARN_TICK.get(pid);
             if (last == null || now - last > 60L) {
                 LAST_RECALL_WARN_TICK.put(pid, now);
-                player.sendOverlayMessage(Component.literal("§e最多同時召喚 " + MAX_FOLLOWING_POKEMON + " 隻寶可夢跟隨，多餘的已自動收回！"));
+                player.sendOverlayMessage(Component.literal("§e最多同時召喚 " + MAX_FOLLOWING_POKEMON + " 隻主要寶可夢跟隨，多餘的已自動收回！"));
             }
         }
 

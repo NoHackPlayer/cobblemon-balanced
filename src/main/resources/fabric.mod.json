@@ -26,5 +26,8 @@
   "suggests": {
     "cobblemon": "*",
     "randomoredrop": "*"
-  }
+  },
+  "mixins": [
+    "cobblemon_balanced.mixins.json"
+  ]
 }
