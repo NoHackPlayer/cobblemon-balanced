@@ -119,7 +119,17 @@ public final class PokemonTradeHelper {
             int bst,
             int ivTotal,
             int ivPct,
-            long priceCents
+            long priceCents,
+            String caughtBallName,
+            String natureName,
+            String abilityName,
+            int hp,
+            int atk,
+            int def,
+            int spa,
+            int spd,
+            int spe,
+            String ivBreakdown
     ) {}
 
     public static void registerCommands(CommandDispatcher<CommandSourceStack> dispatcher) {
@@ -136,14 +146,75 @@ public final class PokemonTradeHelper {
                         .then(Commands.argument("slot", IntegerArgumentType.integer(1, 6))
                                 .executes(ctx -> cmdSell(ctx.getSource(), IntegerArgumentType.getInteger(ctx, "slot"), false))
                                 .then(Commands.literal("confirm")
-                                        .executes(ctx -> cmdSell(ctx.getSource(), IntegerArgumentType.getInteger(ctx, "slot"), true))))));
+                                        .executes(ctx -> cmdSell(ctx.getSource(), IntegerArgumentType.getInteger(ctx, "slot"), true)))))
+                .then(Commands.literal("join").executes(ctx -> {
+                    if (ctx.getSource().getEntity() instanceof ServerPlayer sp) {
+                        return PokemonTournamentManager.join(sp);
+                    }
+                    ctx.getSource().sendFailure(Component.literal("此指令僅限玩家使用。"));
+                    return 0;
+                }))
+                .then(Commands.literal("leave").executes(ctx -> {
+                    if (ctx.getSource().getEntity() instanceof ServerPlayer sp) {
+                        return PokemonTournamentManager.leave(sp);
+                    }
+                    return 0;
+                }))
+                .then(Commands.literal("rank").executes(ctx -> {
+                    if (ctx.getSource().getEntity() instanceof ServerPlayer sp) {
+                        return PokemonTournamentManager.sendStatus(sp);
+                    }
+                    return 0;
+                }))
+                .then(Commands.literal("tournament")
+                        .executes(ctx -> {
+                            if (ctx.getSource().getEntity() instanceof ServerPlayer sp) {
+                                return PokemonTournamentManager.sendStatus(sp);
+                            }
+                            return 0;
+                        })
+                        .then(Commands.literal("start").executes(ctx -> {
+                            if (!isAdmin(ctx.getSource())) {
+                                ctx.getSource().sendFailure(Component.literal("§c此指令僅限管理員使用。"));
+                                return 0;
+                            }
+                            if (PokemonTournamentManager.forceStart(ctx.getSource().getServer())) {
+                                return 1;
+                            }
+                            ctx.getSource().sendFailure(Component.literal("§c目前已有對戰大賽進行中，或 Cobblemon 尚未就緒。"));
+                            return 0;
+                        }))
+                        .then(Commands.literal("stop").executes(ctx -> {
+                            if (!isAdmin(ctx.getSource())) {
+                                ctx.getSource().sendFailure(Component.literal("§c此指令僅限管理員使用。"));
+                                return 0;
+                            }
+                            if (PokemonTournamentManager.forceStop(ctx.getSource().getServer())) {
+                                return 1;
+                            }
+                            ctx.getSource().sendFailure(Component.literal("§c目前沒有進行中的對戰大賽。"));
+                            return 0;
+                        }))));
+    }
+
+    private static boolean isAdmin(CommandSourceStack src) {
+        if (src.getEntity() == null) return true; // server console
+        if (src.getEntity() instanceof ServerPlayer sp) {
+            String name = sp.getName().getString();
+            for (String op : src.getServer().getPlayerList().getOps().getUserList()) {
+                if (name.equalsIgnoreCase(op)) return true;
+            }
+        }
+        return false;
     }
 
     private static int sendHelp(CommandSourceStack src) {
-        src.sendSuccess(() -> Component.literal("§6§l[寶可夢交易與回收指令]")
+        src.sendSuccess(() -> Component.literal("§6§l[寶可夢交易與對戰大賽指令]")
                 .append(Component.literal("\n§e/poke price <1-6> §7- 查看隊伍第 1~6 格寶可夢的稀有度與系統回收價"))
-                .append(Component.literal("\n§e/poke pack <1-6>  §7- 將寶可夢封裝成「轉讓契約」（可上架市集、拍賣行、快速出售或右鍵領回）"))
-                .append(Component.literal("\n§e/poke sell <1-6>  §7- 直接將寶可夢出售給系統換取金幣（需 confirm 確認）")), false);
+                .append(Component.literal("\n§e/poke pack <1-6>  §7- 封裝成「轉讓契約」（可上架市集、拍賣行、快速出售或右鍵領回）"))
+                .append(Component.literal("\n§e/poke sell <1-6>  §7- 直接出售給系統換金幣（需 confirm 確認）"))
+                .append(Component.literal("\n§a/poke join §7/ §e/poke leave §7- 報名或退出定時隨機對戰大賽"))
+                .append(Component.literal("\n§b/poke rank §7- 查看對戰大賽剩餘時間與即時勝場排行")), false);
         return 1;
     }
 
@@ -244,7 +315,121 @@ public final class PokemonTradeHelper {
         // Round cleanly to whole coins
         priceCents = Math.max(100L, (priceCents / 100L) * 100L);
 
-        return new Valuation(displayName, rarityLabel, rarityColor, level, shiny, bst, ivTotal, ivPct, priceCents);
+        int hp = invokeIntSafe(pokemon, "getMaxHealth", 0);
+        int atk = invokeIntSafe(pokemon, "getAttack", 0);
+        int def = invokeIntSafe(pokemon, "getDefence", 0);
+        int spa = invokeIntSafe(pokemon, "getSpecialAttack", 0);
+        int spd = invokeIntSafe(pokemon, "getSpecialDefence", 0);
+        int spe = invokeIntSafe(pokemon, "getSpeed", 0);
+        String ivBreakdown = readIvBreakdown(pokemon);
+        String caughtBallName = readCaughtBallName(pokemon);
+        String natureName = readNatureName(pokemon);
+        String abilityName = readAbilityName(pokemon);
+
+        return new Valuation(
+                displayName, rarityLabel, rarityColor, level, shiny, bst, ivTotal, ivPct, priceCents,
+                caughtBallName, natureName, abilityName, hp, atk, def, spa, spd, spe, ivBreakdown
+        );
+    }
+
+    private static int invokeIntSafe(Object target, String methodName, int fallback) {
+        try {
+            Method m = target.getClass().getMethod(methodName);
+            Object res = m.invoke(target);
+            if (res instanceof Number n) return n.intValue();
+        } catch (Throwable ignored) {}
+        return fallback;
+    }
+
+    private static String readCaughtBallName(Object pokemon) {
+        try {
+            Object ball = pokemon.getClass().getMethod("getCaughtBall").invoke(pokemon);
+            if (ball != null) {
+                try {
+                    Object itemObj = ball.getClass().getMethod("item").invoke(ball);
+                    if (itemObj instanceof net.minecraft.world.item.Item itm) {
+                        return itm.getName(itm.getDefaultInstance()).getString();
+                    }
+                } catch (Throwable ignored) {}
+                try {
+                    Object nameObj = ball.getClass().getMethod("getName").invoke(ball);
+                    if (nameObj != null) {
+                        net.minecraft.resources.Identifier id = net.minecraft.resources.Identifier.tryParse(nameObj.toString());
+                        if (id != null) {
+                            net.minecraft.world.item.Item itm = net.minecraft.core.registries.BuiltInRegistries.ITEM
+                                    .getOptional(id).orElse(net.minecraft.world.item.Items.AIR);
+                            if (itm != net.minecraft.world.item.Items.AIR) {
+                                return itm.getName(itm.getDefaultInstance()).getString();
+                            }
+                            return id.getPath().replace('_', ' ');
+                        }
+                    }
+                } catch (Throwable ignored) {}
+            }
+        } catch (Throwable ignored) {}
+        return "精靈球";
+    }
+
+    private static String readNatureName(Object pokemon) {
+        try {
+            Object nature = pokemon.getClass().getMethod("getNature").invoke(pokemon);
+            if (nature != null) {
+                try {
+                    Object disp = nature.getClass().getMethod("getDisplayName").invoke(nature);
+                    if (disp instanceof String key && !key.isBlank()) {
+                        return Component.translatable(key).getString();
+                    }
+                } catch (Throwable ignored) {}
+                Object nm = nature.getClass().getMethod("getName").invoke(nature);
+                if (nm != null) {
+                    String s = nm.toString();
+                    int idx = s.indexOf(':');
+                    return idx >= 0 ? s.substring(idx + 1) : s;
+                }
+            }
+        } catch (Throwable ignored) {}
+        return "未知";
+    }
+
+    private static String readAbilityName(Object pokemon) {
+        try {
+            Object ability = pokemon.getClass().getMethod("getAbility").invoke(pokemon);
+            if (ability != null) {
+                try {
+                    Object disp = ability.getClass().getMethod("getDisplayName").invoke(ability);
+                    if (disp instanceof String key && !key.isBlank()) {
+                        return Component.translatable(key).getString();
+                    }
+                } catch (Throwable ignored) {}
+                Object nm = ability.getClass().getMethod("getName").invoke(ability);
+                if (nm != null) return nm.toString();
+            }
+        } catch (Throwable ignored) {}
+        return "未知";
+    }
+
+    private static String readIvBreakdown(Object pokemon) {
+        int[] vals = new int[]{-1, -1, -1, -1, -1, -1}; // HP, Atk, Def, SpA, SpD, Spe
+        try {
+            Object ivs = mGetIvs.invoke(pokemon);
+            if (ivs instanceof Iterable<?> it) {
+                for (Object entry : it) {
+                    if (entry instanceof Map.Entry<?, ?> me && me.getKey() != null && me.getValue() instanceof Number n) {
+                        String k = me.getKey().toString().toLowerCase(Locale.ROOT);
+                        int v = Math.min(31, Math.max(0, n.intValue()));
+                        if (k.contains("hp") || k.contains("health")) vals[0] = v;
+                        else if (k.contains("special_attack") || k.contains("spa")) vals[3] = v;
+                        else if (k.contains("special_defence") || k.contains("special_defense") || k.contains("spd")) vals[4] = v;
+                        else if (k.contains("attack") || k.contains("atk")) vals[1] = v;
+                        else if (k.contains("defence") || k.contains("defense") || k.contains("def")) vals[2] = v;
+                        else if (k.contains("speed") || k.contains("spe")) vals[5] = v;
+                    }
+                }
+            }
+        } catch (Throwable ignored) {}
+        if (vals[0] < 0) return "";
+        return vals[0] + "/" + Math.max(0, vals[1]) + "/" + Math.max(0, vals[2])
+                + "/" + Math.max(0, vals[3]) + "/" + Math.max(0, vals[4]) + "/" + Math.max(0, vals[5]);
     }
 
     private static int readIvTotal(Object pokemon) {
@@ -418,9 +603,24 @@ public final class PokemonTradeHelper {
 
         List<Component> lore = new ArrayList<>();
         lore.add(Component.literal("稀有度：").withStyle(ChatFormatting.GRAY)
-                .append(Component.literal(v.rarityLabel()).withStyle(v.rarityColor(), ChatFormatting.BOLD)));
-        lore.add(Component.literal("種族值 BST：" + v.bst() + "  |  個體值 IV：" + v.ivTotal() + "/186 (" + v.ivPct() + "%)")
-                .withStyle(ChatFormatting.AQUA));
+                .append(Component.literal(v.rarityLabel()).withStyle(v.rarityColor(), ChatFormatting.BOLD))
+                .append(Component.literal("  |  球種：").withStyle(ChatFormatting.GRAY))
+                .append(Component.literal(v.caughtBallName()).withStyle(ChatFormatting.YELLOW)));
+        lore.add(Component.literal("性格：").withStyle(ChatFormatting.GRAY)
+                .append(Component.literal(v.natureName()).withStyle(ChatFormatting.WHITE))
+                .append(Component.literal("  |  特性：").withStyle(ChatFormatting.GRAY))
+                .append(Component.literal(v.abilityName()).withStyle(ChatFormatting.WHITE)));
+        if (v.hp() > 0) {
+            lore.add(Component.literal("數值：HP " + v.hp() + " / 攻 " + v.atk() + " / 防 " + v.def()
+                    + " / 特攻 " + v.spa() + " / 特防 " + v.spd() + " / 速 " + v.spe())
+                    .withStyle(ChatFormatting.GREEN));
+        }
+        String ivLine = "個體值 IV：" + v.ivTotal() + "/186 (" + v.ivPct() + "%)";
+        if (!v.ivBreakdown().isEmpty()) {
+            ivLine += " [" + v.ivBreakdown() + "]";
+        }
+        lore.add(Component.literal(ivLine).withStyle(ChatFormatting.AQUA));
+        lore.add(Component.literal("種族值 BST：" + v.bst()).withStyle(ChatFormatting.DARK_AQUA));
         if (v.shiny()) {
             lore.add(Component.literal("★ 異色閃光寶可夢（3x 稀有加成）").withStyle(ChatFormatting.LIGHT_PURPLE));
         }

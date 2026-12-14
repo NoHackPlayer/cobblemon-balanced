@@ -101,7 +101,10 @@ public class CobblemonBalancedMod implements ModInitializer {
         ServerLifecycleEvents.SERVER_STARTED.register(server -> {
             tuneSpawnConfig();
             registerRealEconomyPrices();
+            PokemonTournamentManager.init(server);
         });
+
+        ServerLifecycleEvents.SERVER_STOPPING.register(server -> PokemonTournamentManager.onServerStopping());
 
         ServerTickEvents.END_SERVER_TICK.register(this::onServerTick);
     }
@@ -299,6 +302,7 @@ public class CobblemonBalancedMod implements ModInitializer {
     private void onServerTick(MinecraftServer server) {
         if (!cobblemonLoaded || server == null) return;
         tickCounter++;
+        PokemonTournamentManager.tick(server);
 
         if (tickCounter % 2 == 0) {
             for (ServerPlayer player : server.getPlayerList().getPlayers()) {
