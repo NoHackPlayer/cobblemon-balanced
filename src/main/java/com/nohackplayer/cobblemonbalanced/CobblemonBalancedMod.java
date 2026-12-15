@@ -534,7 +534,10 @@ public class CobblemonBalancedMod implements ModInitializer {
                     giveSubtleEffect(player, MobEffects.DOLPHINS_GRACE, 0);
                 }
             }
-            case "electric" -> giveSubtleEffect(player, MobEffects.SPEED, 0);
+            case "electric" -> {
+                giveSubtleEffect(player, MobEffects.SPEED, 0);
+                rechargeTechRebornGear(player, tier);
+            }
             case "grass" -> {
                 if (player.getHealth() < player.getMaxHealth() && tickCounter % 60 == 0) {
                     player.heal(tier >= 2 ? 1.0F : 0.5F);
@@ -592,6 +595,42 @@ public class CobblemonBalancedMod implements ModInitializer {
         player.addEffect(new MobEffectInstance(effect, duration, amplifier, true, false, true));
     }
 
+    /**
+     * Cross-mod synergy (Cobblemon Electric-type x Tech Reborn):
+     * Following Electric-type Pokémon passively trickle-charge held/worn Tech Reborn electric tools
+     * and jetpacks (40–160 EU every 2s scaled by Pokémon level/rarity tier).
+     */
+    private static void rechargeTechRebornGear(ServerPlayer player, int tier) {
+        if (!FabricLoader.getInstance().isModLoaded("reborncore")) return;
+        long addEu = 40L * (tier + 1);
+        net.minecraft.world.entity.EquipmentSlot[] slots = new net.minecraft.world.entity.EquipmentSlot[]{
+                net.minecraft.world.entity.EquipmentSlot.MAINHAND,
+                net.minecraft.world.entity.EquipmentSlot.OFFHAND,
+                net.minecraft.world.entity.EquipmentSlot.CHEST,
+                net.minecraft.world.entity.EquipmentSlot.HEAD,
+                net.minecraft.world.entity.EquipmentSlot.LEGS,
+                net.minecraft.world.entity.EquipmentSlot.FEET
+        };
+        for (var slot : slots) {
+            net.minecraft.world.item.ItemStack st = player.getItemBySlot(slot);
+            if (st == null || st.isEmpty()) continue;
+            try {
+                Object item = st.getItem();
+                Class<?> cls = item.getClass();
+                Method mGetCap = cls.getMethod("getEnergyCapacity", net.minecraft.world.item.ItemStack.class);
+                Method mGetStored = cls.getMethod("getStoredEnergy", net.minecraft.world.item.ItemStack.class);
+                Method mSetStored = cls.getMethod("setStoredEnergy", net.minecraft.world.item.ItemStack.class, long.class);
+                long cap = (long) mGetCap.invoke(item, st);
+                if (cap <= 0L) continue;
+                long stored = (long) mGetStored.invoke(item, st);
+                if (stored < cap) {
+                    mSetStored.invoke(item, st, Math.min(cap, stored + addEu));
+                    return;
+                }
+            } catch (Throwable ignored) {}
+        }
+    }
+
     private static final Set<String> KEEP_CLASSIC_BALLS = Set.of(
             "poke_ball", "great_ball", "ultra_ball",
             "quick_ball", "dusk_ball", "dive_ball",
@@ -610,7 +649,7 @@ public class CobblemonBalancedMod implements ModInitializer {
         return switch (typeName.toLowerCase(Locale.ROOT)) {
             case "fire" -> "火焰抗性";
             case "water" -> tier >= 2 ? "水下呼吸＋海豚的恩惠" : "水下呼吸";
-            case "electric" -> "速度 I";
+            case "electric" -> "速度 I＋工業電動裝備微幅回電";
             case "grass" -> tier >= 2 ? "持續緩慢回血 (強化)" : "持續緩慢回血";
             case "ice" -> tier >= 1 ? "免疫結凍＋抗性 I" : "免疫結凍";
             case "rock", "steel" -> "抗性 I";
