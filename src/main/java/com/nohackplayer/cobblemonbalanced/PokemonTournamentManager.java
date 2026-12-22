@@ -478,7 +478,7 @@ public final class PokemonTournamentManager {
         }
 
         active.sort(Comparator
-                .comparingInt((UUID u) -> wins.getOrDefault(u, 0)).reversed()
+                .comparingInt((UUID u) -> wins.getOrDefault(u, 0))
                 .thenComparingDouble((UUID u) -> {
                     int m = Math.max(1, matchesPlayed.getOrDefault(u, 1));
                     return (double) wins.getOrDefault(u, 0) / m;
