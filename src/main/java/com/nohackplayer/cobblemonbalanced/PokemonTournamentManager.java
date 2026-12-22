@@ -56,6 +56,7 @@ public final class PokemonTournamentManager {
     private static final Map<UUID, Integer> matchesPlayed = new HashMap<>();
     private static final Map<UUID, UUID> activeOpponent = new HashMap<>();
     private static final Map<UUID, UUID> lastOpponent = new HashMap<>();
+    private static final Map<String, UUID> lastFirstPlayerByPair = new HashMap<>();
     private static final Map<UUID, Long> battleStartTick = new HashMap<>();
 
     private static MinecraftServer currentServer;
@@ -290,6 +291,7 @@ public final class PokemonTournamentManager {
         matchesPlayed.clear();
         activeOpponent.clear();
         lastOpponent.clear();
+        lastFirstPlayerByPair.clear();
         battleStartTick.clear();
 
         phase = Phase.SIGNUP;
@@ -372,6 +374,24 @@ public final class PokemonTournamentManager {
 
     private static boolean startMatch(ServerPlayer p1, ServerPlayer p2, long nowTick) {
         try {
+            // Alternate slot-1 player on rematches, otherwise 50/50 coin flip
+            String pairKey = (p1.getUUID().compareTo(p2.getUUID()) < 0)
+                    ? p1.getUUID() + ":" + p2.getUUID()
+                    : p2.getUUID() + ":" + p1.getUUID();
+            UUID prevFirst = lastFirstPlayerByPair.get(pairKey);
+            if (prevFirst != null) {
+                if (prevFirst.equals(p1.getUUID())) {
+                    ServerPlayer tmp = p1;
+                    p1 = p2;
+                    p2 = tmp;
+                }
+            } else if (Math.random() < 0.5) {
+                ServerPlayer tmp = p1;
+                p1 = p2;
+                p2 = tmp;
+            }
+            lastFirstPlayerByPair.put(pairKey, p1.getUUID());
+
             healPartySafe(p1);
             healPartySafe(p2);
 
@@ -390,8 +410,16 @@ public final class PokemonTournamentManager {
             battleStartTick.put(u1, nowTick);
             battleStartTick.put(u2, nowTick);
 
-            p1.sendSystemMessage(Component.literal("§6[對戰大賽] §a隨機匹配成功！對手：§b" + p2.getName().getString() + " §7（隊伍已自動恢復體力）"));
-            p2.sendSystemMessage(Component.literal("§6[對戰大賽] §a隨機匹配成功！對手：§b" + p1.getName().getString() + " §7（隊伍已自動恢復體力）"));
+            String n1 = p1.getName().getString();
+            String n2 = p2.getName().getString();
+            LangHelper.send(p1,
+                    "§6[對戰大賽] §a隨機匹配成功！對手：§b" + n2 + " §7（隊伍已自動恢復體力）",
+                    "§6[对战大赛] §a随机匹配成功！对手：§b" + n2 + " §7（队伍已自动恢复体力）",
+                    "§6[Tournament] §aMatched against §b" + n2 + "§7! (Party healed)");
+            LangHelper.send(p2,
+                    "§6[對戰大賽] §a隨機匹配成功！對手：§b" + n1 + " §7（隊伍已自動恢復體力）",
+                    "§6[对战大赛] §a随机匹配成功！对手：§b" + n1 + " §7（队伍已自动恢复体力）",
+                    "§6[Tournament] §aMatched against §b" + n1 + "§7! (Party healed)");
             return true;
         } catch (Throwable ignored) {
             return false;
@@ -678,6 +706,7 @@ public final class PokemonTournamentManager {
         matchesPlayed.clear();
         activeOpponent.clear();
         lastOpponent.clear();
+        lastFirstPlayerByPair.clear();
         battleStartTick.clear();
     }
 
