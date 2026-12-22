@@ -2,6 +2,9 @@
   "required": true,
   "package": "com.nohackplayer.cobblemonbalanced.mixin",
   "compatibilityLevel": "JAVA_25",
+  "mixins": [
+    "BerryItemEdibleMixin"
+  ],
   "client": [
     "PartyOverlayMixin",
     "PokemonNameplateMixin"
