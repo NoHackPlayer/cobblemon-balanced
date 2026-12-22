@@ -472,7 +472,10 @@ public final class PokemonTournamentManager {
         }
 
         if (active.isEmpty()) {
-            broadcast(server, Component.literal("§6[寶可夢對戰大賽] §7活動結束，本場無人完成對戰，未發放獎勵。"));
+            LangHelper.broadcast(server,
+                    "§6[寶可夢對戰大賽] §7活動結束，本場無人完成對戰，未發放獎勵。",
+                    "§6[宝可梦对战大赛] §7活动结束，本场无人完成对战，未发放奖励。",
+                    "§6[Pokémon Tournament] §7Event ended with no completed battles. No rewards given.");
             resetToIdle();
             return;
         }
@@ -485,16 +488,19 @@ public final class PokemonTournamentManager {
                 }).reversed());
 
         int count = active.size();
-        long totalPoolCents = count * COINS_PER_PARTICIPANT_CENTS; // 100 Coins per active battler
+        long totalPoolCents = count * COINS_PER_PARTICIPANT_CENTS;
         double[] shares = (count == 2) ? new double[]{0.70, 0.30} : new double[]{0.50, 0.30, 0.20};
 
-        StringBuilder sb = new StringBuilder();
-        sb.append("§6§l━━━━━━━━ 寶可夢隨機對戰大賽結算 ━━━━━━━━\n");
-        sb.append("§7有效參賽者：§f").append(count).append(" 人 §7| 總獎池：§6").append(PokemonTradeHelper.formatCoins(totalPoolCents)).append(" 金幣");
+        StringBuilder tw = new StringBuilder("§6§l━━━━━━━━ 寶可夢隨機對戰大賽結算 ━━━━━━━━\n§7有效參賽者：§f")
+                .append(count).append(" 人 §7| 總獎池：§6").append(PokemonTradeHelper.formatCoins(totalPoolCents)).append(" 金幣");
+        StringBuilder cn = new StringBuilder("§6§l━━━━━━━━ 宝可梦随机对战大赛结算 ━━━━━━━━\n§7有效参赛者：§f")
+                .append(count).append(" 人 §7| 总奖池：§6").append(PokemonTradeHelper.formatCoins(totalPoolCents)).append(" 金币");
+        StringBuilder en = new StringBuilder("§6§l━━━━━━━━ Pokémon Tournament Results ━━━━━━━━\n§7Active Players: §f")
+                .append(count).append(" §7| Prize Pool: §6").append(PokemonTradeHelper.formatCoins(totalPoolCents)).append(" coins");
 
         for (int rank = 0; rank < Math.min(3, active.size()); rank++) {
             UUID id = active.get(rank);
-            String name = participantNames.getOrDefault(id, "玩家");
+            String name = participantNames.getOrDefault(id, "Player");
             int w = wins.getOrDefault(id, 0);
             int m = matchesPlayed.getOrDefault(id, 0);
             long prizeCents = Math.round(totalPoolCents * shares[rank]);
@@ -502,77 +508,67 @@ public final class PokemonTournamentManager {
 
             depositCoins(id, prizeCents);
             ServerPlayer sp = server.getPlayerList().getPlayer(id);
-            String ballSummary = grantPokeballRewards(sp, rank + 1, count);
+            String[] ballSummary = grantPokeballRewardsLocalized(sp, rank + 1, count);
 
-            String medal = switch (rank) {
-                case 0 -> "§e§l🥇 第1名";
-                case 1 -> "§f§l🥈 第2名";
-                default -> "§6§l🥉 第3名";
-            };
-            sb.append("\n").append(medal).append(" §b").append(name)
-                    .append(" §7(").append(w).append("勝/").append(m).append("場)")
-                    .append(" §a+").append(PokemonTradeHelper.formatCoins(prizeCents)).append(" 金幣")
-                    .append(" §7＋ ").append(ballSummary);
+            String mTw = switch (rank) { case 0 -> "§e§l🥇 第1名"; case 1 -> "§f§l🥈 第2名"; default -> "§6§l🥉 第3名"; };
+            String mEn = switch (rank) { case 0 -> "§e§l🥇 #1"; case 1 -> "§f§l🥈 #2"; default -> "§6§l🥉 #3"; };
+            String coinStr = PokemonTradeHelper.formatCoins(prizeCents);
+
+            tw.append("\n").append(mTw).append(" §b").append(name).append(" §7(").append(w).append("勝/").append(m).append("場) §a+").append(coinStr).append(" 金幣 §7＋ ").append(ballSummary[0]);
+            cn.append("\n").append(mTw).append(" §b").append(name).append(" §7(").append(w).append("胜/").append(m).append("场) §a+").append(coinStr).append(" 金币 §7＋ ").append(ballSummary[1]);
+            en.append("\n").append(mEn).append(" §b").append(name).append(" §7(").append(w).append("W/").append(m).append("M) §a+").append(coinStr).append(" coins §7+ ").append(ballSummary[2]);
         }
 
-        // Small participation consolation reward for ranks 4+ who actually battled
         for (int i = 3; i < active.size(); i++) {
             ServerPlayer sp = server.getPlayerList().getPlayer(active.get(i));
             if (sp != null) {
                 giveCobblemonItem(sp, "poke_ball", 2);
-                sp.sendSystemMessage(Component.literal("§a[對戰大賽] 感謝參與！獲得參與獎：§f精靈球 ×2"));
+                LangHelper.send(sp,
+                        "§a[對戰大賽] 感謝參與！獲得參與獎：§f精靈球 ×2",
+                        "§a[对战大赛] 感谢参与！获得参与奖：§f精灵球 ×2",
+                        "§a[Tournament] Thanks for playing! Consolation prize: §fPoké Ball ×2");
             }
         }
 
-        broadcast(server, Component.literal(sb.toString()));
+        LangHelper.broadcast(server, tw.toString(), cn.toString(), en.toString());
         resetToIdle();
     }
 
-    private static String grantPokeballRewards(ServerPlayer sp, int rank, int participantCount) {
-        // Modest, scaled Poké Ball rewards by participant count
-        List<String> desc = new ArrayList<>();
+    private static String[] grantPokeballRewardsLocalized(ServerPlayer sp, int rank, int participantCount) {
         if (participantCount >= 10) {
             if (rank == 1) {
-                giveCobblemonItem(sp, "ultra_ball", 6);
-                giveCobblemonItem(sp, "quick_ball", 3);
-                giveCobblemonItem(sp, "luxury_ball", 2);
-                desc.add("高級球×6、先機球×3、豪華球×2");
+                giveCobblemonItem(sp, "ultra_ball", 6); giveCobblemonItem(sp, "quick_ball", 3); giveCobblemonItem(sp, "luxury_ball", 2);
+                return new String[]{"高級球×6、先機球×3、豪華球×2", "高级球×6、先机球×3、豪华球×2", "Ultra Ball×6, Quick Ball×3, Luxury Ball×2"};
             } else if (rank == 2) {
-                giveCobblemonItem(sp, "ultra_ball", 4);
-                giveCobblemonItem(sp, "quick_ball", 2);
-                desc.add("高級球×4、先機球×2");
+                giveCobblemonItem(sp, "ultra_ball", 4); giveCobblemonItem(sp, "quick_ball", 2);
+                return new String[]{"高級球×4、先機球×2", "高级球×4、先机球×2", "Ultra Ball×4, Quick Ball×2"};
             } else {
-                giveCobblemonItem(sp, "ultra_ball", 2);
-                giveCobblemonItem(sp, "great_ball", 3);
-                desc.add("高級球×2、超級球×3");
+                giveCobblemonItem(sp, "ultra_ball", 2); giveCobblemonItem(sp, "great_ball", 3);
+                return new String[]{"高級球×2、超級球×3", "高级球×2、超级球×3", "Ultra Ball×2, Great Ball×3"};
             }
         } else if (participantCount >= 5) {
             if (rank == 1) {
-                giveCobblemonItem(sp, "ultra_ball", 4);
-                giveCobblemonItem(sp, "quick_ball", 2);
-                desc.add("高級球×4、先機球×2");
+                giveCobblemonItem(sp, "ultra_ball", 4); giveCobblemonItem(sp, "quick_ball", 2);
+                return new String[]{"高級球×4、先機球×2", "高级球×4、先机球×2", "Ultra Ball×4, Quick Ball×2"};
             } else if (rank == 2) {
-                giveCobblemonItem(sp, "ultra_ball", 2);
-                giveCobblemonItem(sp, "great_ball", 3);
-                desc.add("高級球×2、超級球×3");
+                giveCobblemonItem(sp, "ultra_ball", 2); giveCobblemonItem(sp, "great_ball", 3);
+                return new String[]{"高級球×2、超級球×3", "高级球×2、超级球×3", "Ultra Ball×2, Great Ball×3"};
             } else {
                 giveCobblemonItem(sp, "great_ball", 4);
-                desc.add("超級球×4");
+                return new String[]{"超級球×4", "超级球×4", "Great Ball×4"};
             }
         } else {
             if (rank == 1) {
-                giveCobblemonItem(sp, "ultra_ball", 2);
-                giveCobblemonItem(sp, "great_ball", 4);
-                desc.add("高級球×2、超級球×4");
+                giveCobblemonItem(sp, "ultra_ball", 2); giveCobblemonItem(sp, "great_ball", 4);
+                return new String[]{"高級球×2、超級球×4", "高级球×2、超级球×4", "Ultra Ball×2, Great Ball×4"};
             } else if (rank == 2) {
                 giveCobblemonItem(sp, "great_ball", 3);
-                desc.add("超級球×3");
+                return new String[]{"超級球×3", "超级球×3", "Great Ball×3"};
             } else {
                 giveCobblemonItem(sp, "poke_ball", 4);
-                desc.add("精靈球×4");
+                return new String[]{"精靈球×4", "精灵球×4", "Poké Ball×4"};
             }
         }
-        return String.join("、", desc);
     }
 
     private static void giveCobblemonItem(ServerPlayer sp, String path, int count) {
@@ -596,59 +592,75 @@ public final class PokemonTournamentManager {
 
     public static int join(ServerPlayer sp) {
         if (!battleApiReady) {
-            sp.sendSystemMessage(Component.literal("§cCobblemon 對戰系統尚未就緒。"));
+            LangHelper.send(sp, "§cCobblemon 對戰系統尚未就緒。", "§cCobblemon 对战系统尚未就绪。", "§cCobblemon battle system is not ready yet.");
             return 0;
         }
         if (phase == Phase.IDLE) {
             int mins = Math.max(1, ticksUntilNextEvent / (60 * 20));
-            sp.sendSystemMessage(Component.literal("§7目前沒有進行中的對戰大賽（距離下一場約 §e" + mins + " 分鐘§7）。"));
+            LangHelper.send(sp,
+                    "§7目前沒有進行中的對戰大賽（距離下一場約 §e" + mins + " 分鐘§7）。",
+                    "§7目前没有进行中的对战大赛（距离下一场约 §e" + mins + " 分钟§7）。",
+                    "§7No active tournament right now (next starts in ~§e" + mins + " min§7).");
             return 0;
         }
         if (participants.contains(sp.getUUID())) {
-            sp.sendSystemMessage(Component.literal("§e你已經在參賽名單中了！"));
+            LangHelper.send(sp, "§e你已經在參賽名單中了！", "§e你已经在参赛名单中了！", "§eYou are already registered!");
             return 1;
         }
         participants.add(sp.getUUID());
         participantNames.put(sp.getUUID(), sp.getName().getString());
-        sp.sendSystemMessage(Component.literal("§a成功報名「寶可夢隨機對戰大賽」！§7（目前共 §e" + participants.size() + " §7人參賽）"));
+        LangHelper.send(sp,
+                "§a成功報名「寶可夢隨機對戰大賽」！§7（目前共 §e" + participants.size() + " §7人參賽）",
+                "§a成功报名「宝可梦随机对战大赛」！§7（目前共 §e" + participants.size() + " §7人参赛）",
+                "§aJoined the Pokémon Tournament! §7(§e" + participants.size() + " §7players registered)");
         return 1;
     }
 
     public static int leave(ServerPlayer sp) {
         if (!participants.remove(sp.getUUID())) {
-            sp.sendSystemMessage(Component.literal("§7你目前沒有參加對戰大賽。"));
+            LangHelper.send(sp, "§7你目前沒有參加對戰大賽。", "§7你目前没有参加对战大赛。", "§7You are not in the tournament.");
             return 0;
         }
         activeOpponent.remove(sp.getUUID());
         battleStartTick.remove(sp.getUUID());
-        sp.sendSystemMessage(Component.literal("§e已退出本次寶可夢對戰大賽。"));
+        LangHelper.send(sp, "§e已退出本次寶可夢對戰大賽。", "§e已退出本次宝可梦对战大赛。", "§eYou left the Pokémon Tournament.");
         return 1;
     }
 
     public static int sendStatus(ServerPlayer sp) {
         if (phase == Phase.IDLE) {
             int mins = Math.max(1, ticksUntilNextEvent / (60 * 20));
-            sp.sendSystemMessage(Component.literal("§6[寶可夢對戰大賽] §7目前休賽中，距離下一場定時開賽約 §e" + mins + " 分鐘§7。"));
+            LangHelper.send(sp,
+                    "§6[寶可夢對戰大賽] §7目前休賽中，距離下一場定時開賽約 §e" + mins + " 分鐘§7。",
+                    "§6[宝可梦对战大赛] §7目前休赛中，距离下一场定时开赛约 §e" + mins + " 分钟§7。",
+                    "§6[Pokémon Tournament] §7Idle. Next scheduled tournament in ~§e" + mins + " min§7.");
             return 1;
         }
         int sec = Math.max(0, phaseTicksRemaining / 20);
         String timeStr = String.format("%d:%02d", sec / 60, sec % 60);
         if (phase == Phase.SIGNUP) {
-            sp.sendSystemMessage(Component.literal("§6[寶可夢對戰大賽] §a報名中！§7剩餘 §f" + timeStr
-                    + " §7| 已報名 §e" + participants.size() + " §7人（輸入 §a/poke join §7參加）"));
+            LangHelper.send(sp,
+                    "§6[寶可夢對戰大賽] §a報名中！§7剩餘 §f" + timeStr + " §7| 已報名 §e" + participants.size() + " §7人（輸入 §a/poke join §7參加）",
+                    "§6[宝可梦对战大赛] §a报名中！§7剩余 §f" + timeStr + " §7| 已报名 §e" + participants.size() + " §7人（输入 §a/poke join §7参加）",
+                    "§6[Pokémon Tournament] §aSignup open! §7Left §f" + timeStr + " §7| §e" + participants.size() + " §7joined (§a/poke join§7)");
             return 1;
         }
 
         List<UUID> sorted = new ArrayList<>(participants);
         sorted.sort(Comparator.comparingInt((UUID u) -> wins.getOrDefault(u, 0)).reversed());
         StringBuilder sb = new StringBuilder();
-        sb.append("§6§l[寶可夢對戰大賽即時戰績] §7剩餘 §f").append(timeStr).append(" §7| 參賽 §e").append(participants.size()).append(" 人");
+        sb.append(LangHelper.pick(sp,
+                "§6§l[寶可夢對戰大賽即時戰績] §7剩餘 §f" + timeStr + " §7| 參賽 §e" + participants.size() + " 人",
+                "§6§l[宝可梦对战大赛实时战绩] §7剩余 §f" + timeStr + " §7| 参赛 §e" + participants.size() + " 人",
+                "§6§l[Tournament Standings] §7Left §f" + timeStr + " §7| §e" + participants.size() + " players"));
         int shown = Math.min(5, sorted.size());
         for (int i = 0; i < shown; i++) {
             UUID u = sorted.get(i);
-            sb.append("\n§e#").append(i + 1).append(" §b").append(participantNames.getOrDefault(u, "玩家"))
-                    .append(" §7- §a").append(wins.getOrDefault(u, 0)).append(" 勝 / ")
-                    .append(matchesPlayed.getOrDefault(u, 0)).append(" 場");
+            String row = LangHelper.pick(sp,
+                    "\n§e#" + (i + 1) + " §b" + participantNames.getOrDefault(u, "玩家") + " §7- §a" + wins.getOrDefault(u, 0) + " 勝 / " + matchesPlayed.getOrDefault(u, 0) + " 場",
+                    "\n§e#" + (i + 1) + " §b" + participantNames.getOrDefault(u, "玩家") + " §7- §a" + wins.getOrDefault(u, 0) + " 胜 / " + matchesPlayed.getOrDefault(u, 0) + " 场",
+                    "\n§e#" + (i + 1) + " §b" + participantNames.getOrDefault(u, "Player") + " §7- §a" + wins.getOrDefault(u, 0) + "W / " + matchesPlayed.getOrDefault(u, 0) + "M");
+            sb.append(row);
         }
         sp.sendSystemMessage(Component.literal(sb.toString()));
         return 1;
